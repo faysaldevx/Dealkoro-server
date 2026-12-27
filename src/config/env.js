@@ -22,6 +22,7 @@ export const env = {
   stripeSecretKey: process.env.STRIPE_SECRET_KEY,
   currency: (process.env.STRIPE_CURRENCY || "bdt").toLowerCase(),
   geminiApiKey: process.env.GEMINI_API_KEY || "",
-  geminiModel: process.env.GEMINI_MODEL || "gemini-3.8-flash",
+  // Tried in order. The second one covers the times Google reports the first as overloaded.
+  geminiModels: [process.env.GEMINI_MODEL || "gemini-3.8-flash", process.env.GEMINI_FALLBACK_MODEL || "gemini-3.5-flash-lite"],
   imgbbApiKey: process.env.IMGBB_API_KEY || "",
 };

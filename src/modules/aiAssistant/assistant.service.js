@@ -7,6 +7,15 @@ import { browse } from "../listings/listings.service.js";
 const ai = env.geminiApiKey ? new GoogleGenAI({ apiKey: env.geminiApiKey }) : null;
 const MAX_TOOL_ROUNDS = 3;
 const MAX_RESULTS = 4;
+const TIMEOUT_MS = 10000;
+const COOLDOWN_MS = 5 * 60 * 1000;
+
+// Models that just failed are tried last for a while, so visitors do not wait for the same timeout again.
+const failedAt = new Map();
+const byHealth = () => {
+  const isCooling = (model) => Date.now() - (failedAt.get(model) ?? 0) < COOLDOWN_MS;
+  return [...env.geminiModels].sort((a, b) => isCooling(a) - isCooling(b));
+};
 
 const searchTool = {
   name: "search_listings",
@@ -99,49 +108,55 @@ async function fallback(message) {
   };
 }
 
-export async function chat(messages) {
-  const last = messages.at(-1).content;
-  if (!ai) return fallback(last);
+async function converse(model, messages, categories) {
+  const contents = messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  let found = [];
 
-  try {
-    const categories = await listCategories();
-    const contents = messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-    let found = [];
+  for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
+    const response = await ai.models.generateContent({
+      model,
+      contents,
+      config: {
+        systemInstruction: instructions(categories.map((c) => c.name)),
+        maxOutputTokens: 2048,
+        abortSignal: AbortSignal.timeout(TIMEOUT_MS),
+        // The last round must produce an answer, not another search.
+        ...(round < MAX_TOOL_ROUNDS ? { tools: [{ functionDeclarations: [searchTool] }] } : {}),
+      },
+    });
 
-    for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-      const response = await ai.models.generateContent({
-        model: env.geminiModel,
-        contents,
-        config: {
-          systemInstruction: instructions(categories.map((c) => c.name)),
-          maxOutputTokens: 2048,
-          abortSignal: AbortSignal.timeout(25000),
-          // The last round must produce an answer, not another search.
-          ...(round < MAX_TOOL_ROUNDS ? { tools: [{ functionDeclarations: [searchTool] }] } : {}),
-        },
-      });
-
-      const calls = response.functionCalls ?? [];
-      if (!calls.length) {
-        const reply = response.text?.trim();
-        if (!reply) throw new Error("Empty response from Gemini");
-        return { reply, listings: found.map(forCard), degraded: false };
-      }
-
-      contents.push(response.candidates[0].content);
-      const parts = [];
-      for (const call of calls.slice(0, 3)) {
-        const items = await runSearch(call.args ?? {}, categories);
-        if (items.length) found = items;
-        parts.push({
-          functionResponse: { id: call.id, name: call.name, response: { count: items.length, listings: items.map(forModel) } },
-        });
-      }
-      contents.push({ role: "user", parts });
+    const calls = response.functionCalls ?? [];
+    if (!calls.length) {
+      const reply = response.text?.trim();
+      if (!reply) throw new Error("Empty response from Gemini");
+      return { reply, listings: found.map(forCard), degraded: false };
     }
-    throw new Error("Gemini did not finish answering");
-  } catch (err) {
-    console.error("Assistant error:", err?.status ?? "", err?.message?.slice(0, 300));
-    return fallback(last);
+
+    contents.push(response.candidates[0].content);
+    const parts = [];
+    for (const call of calls.slice(0, 3)) {
+      const items = await runSearch(call.args ?? {}, categories);
+      if (items.length) found = items;
+      parts.push({
+        functionResponse: { id: call.id, name: call.name, response: { count: items.length, listings: items.map(forModel) } },
+      });
+    }
+    contents.push({ role: "user", parts });
   }
+  throw new Error("Gemini did not finish answering");
+}
+
+export async function chat(messages) {
+  if (ai) {
+    const categories = await listCategories();
+    for (const model of byHealth()) {
+      try {
+        return await converse(model, messages, categories);
+      } catch (err) {
+        failedAt.set(model, Date.now());
+        console.error(`Assistant error (${model}):`, err?.status ?? "", err?.message?.slice(0, 200));
+      }
+    }
+  }
+  return fallback(messages.at(-1).content);
 }
