@@ -114,6 +114,21 @@ export async function markDelivered(id, buyerId) {
   return order;
 }
 
+export async function markSaleDelivered(id, sellerId) {
+  const order = await transition(
+    { _id: id, sellerId, status: "shipped", paymentStatus: "paid" },
+    { status: "delivered", $push: { timeline: { status: "delivered", note: "Marked delivered by seller" } } },
+    "Only shipped orders can be marked as delivered.",
+  );
+  await notify(order.buyerId, {
+    type: "order_delivered",
+    title: "Your order was delivered",
+    message: `The seller marked “${order.listingSnapshot.title}” as delivered. You can review it now, or request a refund within ${REFUND_WINDOW_DAYS} days if there is a problem.`,
+    link: `/dashboard/user/orders/${order._id}`,
+  });
+  return order;
+}
+
 export async function requestRefund(id, buyerId, reason) {
   const order = await Order.findOne({ _id: id, buyerId });
   if (!order) throw ApiError.notFound("Order");

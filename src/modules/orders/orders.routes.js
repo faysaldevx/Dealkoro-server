@@ -47,6 +47,9 @@ router.patch("/:id/ship", verifyApprovedSeller, byId, async (req, res) =>
 router.patch("/:id/deliver", verifyBuyer, byId, async (req, res) =>
   ok(res, await service.markDelivered(req.valid.params.id, req.user._id), { message: "Order marked as delivered." }),
 );
+router.patch("/:id/sale-delivered", verifyApprovedSeller, byId, async (req, res) =>
+  ok(res, await service.markSaleDelivered(req.valid.params.id, req.user._id), { message: "Order marked as delivered." }),
+);
 router.post("/:id/cancel", verifyBuyer, byId, async (req, res) =>
   ok(res, await cancelOrder(req.valid.params.id, req.user), { message: "Order cancelled." }),
 );
