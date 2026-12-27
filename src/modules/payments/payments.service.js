@@ -213,7 +213,7 @@ async function openSession(order, listing, buyer) {
     stripe.checkout.sessions.create({
       mode: "payment",
       // Cards settle immediately, so no asynchronous confirmation is needed.
-      payment_method_types: ["card"],
+      allowed_payment_method_types: ["card"],
       client_reference_id: metadata.orderId,
       customer_email: buyer.email,
       line_items: [
@@ -444,12 +444,13 @@ export async function listTransactions(q) {
           { $set: { order: { $first: "$order" } } },
           { $lookup: { from: "users", localField: "order.buyerId", foreignField: "_id", as: "buyer" } },
           { $lookup: { from: "users", localField: "order.sellerId", foreignField: "_id", as: "seller" } },
+          { $set: { buyer: { $first: "$buyer" }, seller: { $first: "$seller" } } },
           {
             $project: {
               transactionId: 1, orderId: 1, amount: 1, currency: 1, method: 1, status: 1, createdAt: 1, paidAt: 1,
               title: "$order.listingSnapshot.title",
-              buyer: { name: { $first: "$buyer.name" }, email: { $first: "$buyer.email" } },
-              seller: { name: { $first: "$seller.name" }, email: { $first: "$seller.email" } },
+              "buyer.name": 1, "buyer.email": 1,
+              "seller.name": 1, "seller.email": 1,
             },
           },
         ],

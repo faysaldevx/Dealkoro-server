@@ -169,3 +169,13 @@ test("fulfilment, review and refund follow the allowed order", async () => {
   assert.equal(refunds.length, 1);
   assert.equal((await Order.findById(orderId)).status, "refunded");
 });
+
+test("the transaction list names both parties without private fields", async () => {
+  const id = sessionOf(await checkout());
+  payAtStripe(id);
+  await verify(id);
+  const { data } = await call("GET", "/payments/admin/transactions?status=paid", { as: admin });
+  assert.equal(data[0].transactionId, `pi_${id}`);
+  assert.deepEqual(data[0].buyer, { name: buyer.name, email: buyer.email });
+  assert.deepEqual(data[0].seller, { name: seller.name, email: seller.email });
+});
