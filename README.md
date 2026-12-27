@@ -4,8 +4,8 @@ The REST API for **Bechedaw.com**, a community marketplace for buying and sellin
 
 | | Link |
 |---|---|
-| Live site | Not deployed yet |
-| Live API | Not deployed yet |
+| Live site | https://dealkoro-client.vercel.app |
+| Live API | https://dealkoro-server.vercel.app |
 | Server repository | https://github.com/faysaldevx/Dealkoro-server |
 | Client repository | https://github.com/faysaldevx/Dealkoro-client |
 
@@ -94,7 +94,7 @@ All routes start with `/api`. Responses look like `{ success, data, meta?, messa
 | `GET /payments/admin/transactions` | Admin | All payments |
 | `GET /orders/mine`, `GET /orders/:id` | Order's buyer | Purchases (the seller and admins can also open an order) |
 | `PATCH /orders/:id/deliver`, `POST /orders/:id/cancel`, `POST /orders/:id/refund-request` | Order's buyer | Act on a purchase |
-| `GET /orders/sales`, `PATCH /orders/:id/ship` | Approved seller | Sales and shipping |
+| `GET /orders/sales`, `PATCH /orders/:id/ship`, `PATCH /orders/:id/sale-delivered` | Approved seller | Sales and shipping |
 | `GET /orders/admin/all`, `POST /orders/admin/:id/refund` | Admin | All orders and refunds |
 | `GET /reviews/recent`, `GET /reviews/seller/:id` | Public | Read reviews |
 | `GET /reviews/mine`, `POST /reviews` | Buyer or seller | Own reviews |
