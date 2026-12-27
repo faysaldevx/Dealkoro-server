@@ -27,7 +27,7 @@ export async function getUserDetails(id) {
   const user = await User.findById(id).select("-wishlist -__v").lean();
   if (!user) throw ApiError.notFound("User");
   const paid = { paymentStatus: "paid" };
-  const [listings, [bought], [sold], recentListings, recentSales] = await Promise.all([
+  const [listings, [bought], [sold], recentListings, recentSales, recentOrders] = await Promise.all([
     Listing.countDocuments({ sellerId: user._id, isDeleted: false }),
     Order.aggregate([
       { $match: { buyerId: user._id, ...paid } },
@@ -39,6 +39,7 @@ export async function getUserDetails(id) {
     ]),
     Listing.find({ sellerId: user._id, isDeleted: false }).sort({ createdAt: -1 }).limit(5).select("title price status").lean(),
     Order.find({ sellerId: user._id, ...paid }).sort({ createdAt: -1 }).limit(5).select("listingSnapshot.title amount status").lean(),
+    Order.find({ buyerId: user._id }).sort({ createdAt: -1 }).limit(5).select("listingSnapshot.title amount status").lean(),
   ]);
   return {
     ...user,
@@ -51,6 +52,7 @@ export async function getUserDetails(id) {
     },
     recentListings,
     recentSales,
+    recentOrders,
   };
 }
 

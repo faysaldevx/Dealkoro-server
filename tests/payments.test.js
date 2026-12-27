@@ -170,6 +170,26 @@ test("fulfilment, review and refund follow the allowed order", async () => {
   assert.equal((await Order.findById(orderId)).status, "refunded");
 });
 
+test("the seller can mark a shipped order delivered, and only their own", async () => {
+  const id = sessionOf(await checkout());
+  payAtStripe(id);
+  const { orderId } = (await verify(id)).data;
+  const deliver = (as) => call("PATCH", `/orders/${orderId}/sale-delivered`, { as });
+
+  assert.equal((await deliver(seller)).status, 409);
+  await call("PATCH", `/orders/${orderId}/ship`, { as: seller });
+  assert.equal((await deliver(buyer)).status, 403);
+  assert.equal((await deliver(await makeSeller())).status, 404);
+  assert.equal((await deliver(seller)).status, 200);
+  assert.equal((await deliver(seller)).status, 409);
+
+  const { data } = await call("GET", "/dashboard/admin", { as: admin });
+  const row = data.topSellers.find((s) => s._id === String(seller._id));
+  assert.ok(row.orders >= 1 && row.revenue > 0 && row.listings >= 1);
+  const details = await call("GET", `/users/${buyer._id}`, { as: admin });
+  assert.ok(details.data.recentOrders.some((o) => o._id === orderId));
+});
+
 test("the transaction list names both parties without private fields", async () => {
   const id = sessionOf(await checkout());
   payAtStripe(id);

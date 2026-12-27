@@ -41,7 +41,7 @@ const withoutId = (row, zeros) => {
 
 export async function adminAnalytics() {
   await syncPendingOrders({});
-  const [[users], pendingApplications, statuses, [orders], listingTrend, orderTrend, popularCategories, approvalTrend] =
+  const [[users], pendingApplications, statuses, [orders], listingTrend, orderTrend, popularCategories, approvalTrend, topSellers] =
     await Promise.all([
       User.aggregate([
         {
@@ -86,7 +86,7 @@ export async function adminAnalytics() {
         },
         { $lookup: { from: "categories", localField: "_id", foreignField: "_id", as: "category" } },
         { $project: { listings: 1, views: 1, sold: 1, name: { $ifNull: [{ $first: "$category.name" }, "Removed"] } } },
-        { $sort: { views: -1, listings: -1 } },
+        { $sort: { listings: -1, views: -1 } },
         { $limit: 6 },
       ]),
       monthly(SellerApplication, {}, {
@@ -94,6 +94,35 @@ export async function adminAnalytics() {
         rejected: countIf({ $eq: ["$status", "rejected"] }),
         pending: countIf({ $eq: ["$status", "pending"] }),
       }),
+      User.aggregate([
+        { $match: { role: "seller", sellerStatus: "approved" } },
+        {
+          $lookup: {
+            from: Listing.collection.name, localField: "_id", foreignField: "sellerId", as: "listings",
+            pipeline: [{ $match: { isDeleted: false } }, { $count: "count" }],
+          },
+        },
+        {
+          $lookup: {
+            from: Order.collection.name, localField: "_id", foreignField: "sellerId", as: "orders",
+            pipeline: [
+              { $match: { paymentStatus: "paid" } },
+              { $group: { _id: null, count: { $sum: 1 }, revenue: { $sum: "$amount" } } },
+            ],
+          },
+        },
+        {
+          $project: {
+            name: 1,
+            businessName: 1,
+            listings: { $ifNull: [{ $first: "$listings.count" }, 0] },
+            orders: { $ifNull: [{ $first: "$orders.count" }, 0] },
+            revenue: { $ifNull: [{ $first: "$orders.revenue" }, 0] },
+          },
+        },
+        { $sort: { revenue: -1, listings: -1, _id: 1 } },
+        { $limit: 6 },
+      ]),
     ]);
 
   return {
@@ -108,6 +137,7 @@ export async function adminAnalytics() {
     orderTrend,
     popularCategories,
     approvalTrend,
+    topSellers,
   };
 }
 
