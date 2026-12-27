@@ -54,6 +54,8 @@ export async function call(method, path, { as, token, body } = {}) {
   return { status: res.status, data: json.data, meta: json.meta, error: json.error };
 }
 
+export const rawFetch = async (path, as) => fetch(base + path, { headers: { authorization: `Bearer ${await sign(as._id)}` } });
+
 let n = 0;
 export const makeUser = (fields = {}) => User.create({ name: "Test User", email: `u${++n}@test.dev`, ...fields });
 export const makeSeller = (sellerStatus = "approved") => makeUser({ role: "seller", sellerStatus });

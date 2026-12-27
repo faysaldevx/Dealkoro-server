@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
-import { call, foreignKey, makeCategory, makeListing, makeSeller, makeUser, sign, teardown } from "./helpers.js";
+import { call, foreignKey, makeCategory, makeListing, makeSeller, makeUser, rawFetch, sign, teardown } from "./helpers.js";
 import { Listing } from "../src/modules/listings/listing.model.js";
 import { SellerApplication } from "../src/modules/sellerApplications/sellerApplication.model.js";
 import { User } from "../src/modules/users/user.model.js";
@@ -131,4 +131,18 @@ test("wishlist ignores duplicates and refuses unavailable items", async () => {
   assert.equal((await call("PUT", `/wishlist/${hidden._id}`, { as: buyer })).status, 404);
   assert.equal((await call("GET", "/wishlist", { as: buyer })).data.length, 1);
   assert.equal((await call("GET", "/dashboard/user", { as: buyer })).data.totals.wishlistCount, 1);
+});
+
+test("identity documents are returned byte for byte, to admins only", async () => {
+  const data = Buffer.from([0xff, 0xd8, 0xff, 1, 2, 3]);
+  const applicant = await makeUser();
+  const { _id } = await SellerApplication.create({
+    userId: applicant._id, businessName: "Shop", nidOrDocument: { filename: "nid.jpg", contentType: "image/jpeg", data },
+  });
+  const path = `/seller-applications/admin/${_id}/document`;
+  const res = await rawFetch(path, admin);
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()), data);
+  assert.equal((await rawFetch(path, applicant)).status, 403);
+  const listed = await call("GET", "/seller-applications/admin/all", { as: admin });
+  assert.ok(!JSON.stringify(listed.data).includes('"data"'));
 });

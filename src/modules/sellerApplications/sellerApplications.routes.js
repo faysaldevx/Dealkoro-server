@@ -37,7 +37,8 @@ router.get(
 router.get("/admin/:id/document", verifyAdmin, validate({ params: idParams }), async (req, res) => {
   const doc = await service.getDocument(req.valid.params.id);
   res.set({ "Content-Type": doc.contentType, "Cache-Control": "private, no-store", "Content-Disposition": "inline" });
-  res.send(Buffer.from(doc.data.buffer ?? doc.data));
+  // Copy the bytes themselves. `.buffer` would expose the shared memory pool behind them.
+  res.send(Buffer.from(doc.data));
 });
 router.patch(
   "/admin/:id",
